@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>নাম্বার কল ব্রিজ (25-100)</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+        body {
+            background: radial-gradient(circle at center, #1b4332, #081c15);
+            color: #fff;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 15px;
+        }
+        .box {
+            background: rgba(0, 0, 0, 0.55);
+            padding: 20px;
+            border-radius: 16px;
+            width: 100%;
+            max-width: 480px;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            border: 1px solid rgba(255,255,255,0.15);
+        }
+        h1 { color: #ffd166; margin-bottom: 15px; font-size: 1.6rem; }
+        input, select {
+            width: 100%; padding: 12px; margin-bottom: 12px;
+            border-radius: 8px; border: none; font-size: 1rem; text-align: center;
+        }
+        button {
+            width: 100%; padding: 12px; margin-bottom: 10px;
+            border: none; border-radius: 8px; font-size: 1rem;
+            font-weight: bold; cursor: pointer; transition: 0.2s;
+        }
+        .btn-bot { background: #06d6a0; color: #081c15; }
+        .btn-create { background: #ffd166; color: #081c15; }
+        .btn-join { background: #118ab2; color: #fff; }
+        button:hover { opacity: 0.9; transform: scale(0.99); }
+        .hidden { display: none; }
+
+        /* গেম বোর্ড ডিজাইন */
+        .status-bar {
+            background: rgba(255, 209, 102, 0.15);
+            border: 1px solid #ffd166;
+            padding: 10px; border-radius: 10px;
+            margin-bottom: 15px; color: #ffd166; font-weight: bold;
+        }
+        .table-area {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            background: rgba(255,255,255,0.06);
+            padding: 15px;
+            border-radius: 14px;
+            margin-bottom: 20px;
+        }
+        .seat-box {
+            background: rgba(0,0,0,0.4);
+            padding: 10px;
+            border-radius: 10px;
+            border: 2px solid transparent;
+        }
+        .seat-box.active-turn { border-color: #06d6a0; box-shadow: 0 0 10px #06d6a0; }
+        .played-card {
+            width: 65px; height: 90px;
+            margin: 8px auto 0;
+            border-radius: 8px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.5rem; font-weight: bold;
+        }
+        .card-empty { border: 2px dashed #555; color: #555; }
+        .card-hidden {
+            background: repeating-linear-gradient(45deg, #d62828, #d62828 10px, #9b2226 10px, #9b2226 20px);
+            border: 2px solid #fff; color: #fff; font-size: 1.8rem;
+        }
+        .card-open {
+            background: #fff; color: #111; border: 2px solid #ffd166;
+        }
+
+        /* নিজের হাতের তাস */
+        .my-hand {
+            display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 10px;
+        }
+        .hand-card {
+            width: 70px; height: 100px;
+            background: #fff; color: #111;
+            border-radius: 10px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.6rem; font-weight: bold;
+            cursor: pointer;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.4);
+            transition: transform 0.2s;
+            border: 3px solid #ccc;
+        }
+        .hand-card:hover { transform: translateY(-10px); border-color: #06d6a0; }
+        .team-badge { font-size: 0.75rem; padding: 2px 6px; border-radius: 4px; background: #444; }
+    </style>
+</head>
+<body>
+
+    <!-- হোম স্ক্রিন -->
+    <div id="menu-screen" class="box">
+        <h1>🃏 নাম্বার কল ব্রিজ (25-100)</h1>
+        <input type="text" id="player-name" placeholder="আপনার নাম লিখুন">
+        <select id="team-mode">
+            <option value="false">টিম ছাড়া (৪ জন আলাদা)</option>
+            <option value="true">টিম করে (Team A vs Team B)</option>
+        </select>
+
+        <button class="btn-bot" onclick="createGame(true)">🤖 বটের সাথে খেলুন (১ প্লেয়ার + ৩ বট)</button>
+        <button class="btn-create" onclick="createGame(false)">👥 বন্ধুদের জন্য রুম তৈরি করুন</button>
+
+        <hr style="border: 0.5px solid #444; margin: 15px 0;">
+        <input type="text" id="join-room-id" placeholder="৪ সংখ্যার রুম কোড লিখুন">
+        <button class="btn-join" onclick="joinGame()">রুম কোড দিয়ে যুক্ত হন</button>
+    </div>
+
+    <!-- ওয়েটিং লবি -->
+    <div id="lobby-screen" class="box hidden">
+        <h1>রুম কোড: <span id="display-room-id" style="color:#06d6a0;"></span></h1>
+        <p id="lobby-mode-text" style="margin-bottom: 10px; color: #ccc;"></p>
+        <div id="player-list" style="margin-bottom: 15px; text-align: left; background: rgba(0,0,0,0.3); padding: 10px; border-radius: 8px;"></div>
+        <button id="fill-bots-btn" class="btn-bot hidden" onclick="startWithBots()">বাকি জায়গায় বট নিয়ে শুরু করুন</button>
+    </div>
+
+    <!-- মূল গেম স্ক্রিন -->
+    <div id="game-screen" class="box hidden">
+        <div style="display:flex; justify-content:space-between; margin-bottom:8px; font-size:0.9rem;">
+            <span>রুম: <b id="game-room-id"></b></span>
+            <span>রাউন্ড: <b id="round-num">1/4</b></span>
+        </div>
+        <div id="status-msg" class="status-bar">অপেক্ষা করুন...</div>
+
+        <!-- ৪ জনের বোর্ড -->
+        <div class="table-area" id="table-area"></div>
+
+        <!-- নিজের তাস -->
+        <p style="font-size: 0.9rem; color: #ccc;">আপনার হাতের তাস (চাল দিতে ট্যাপ করুন):</p>
+        <div class="my-hand" id="my-hand"></div>
+
+        <button id="restart-btn" class="btn-create hidden" style="margin-top: 15px;" onclick="restartGame()">আবার খেলুন 🔄</button>
+    </div>
+
+    <script>
+        const socket = io();
+        let currentRoomId = '';
+        let isHost = false;
+
+        function createGame(vsBots) {
+            const playerName = document.getElementById('player-name').value.trim() || 'আপনি';
+            const isTeamMode = document.getElementById('team-mode').value === 'true';
+            isHost = true;
+            socket.emit('createRoom', { playerName, isTeamMode, vsBots });
+        }
+
+        function joinGame() {
+            const playerName = document.getElementById('player-name').value.trim() || 'প্লেয়ার';
+            const roomId = document.getElementById('join-room-id').value.trim();
+            if (!roomId) return alert('রুম কোড দিন!');
+            isHost = false;
+            socket.emit('joinRoom', { roomId, playerName });
+        }
+
+        function startWithBots() {
+            socket.emit('startWithBots', { roomId: currentRoomId });
+        }
+
+        function restartGame() {
+            socket.emit('restartGame', { roomId: currentRoomId });
+        }
+
+        socket.on('errorMsg', (msg) => alert(msg));
+
+        socket.on('roomCreated', ({ roomId, players, isTeamMode }) => {
+            currentRoomId = roomId;
+            showLobby(roomId, players, isTeamMode);
+        });
+
+        socket.on('lobbyUpdate', ({ roomId, players, isTeamMode }) => {
+            currentRoomId = roomId;
+            showLobby(roomId, players, isTeamMode);
+        });
+
+        function showLobby(roomId, players, isTeamMode) {
+            document.getElementById('menu-screen').classList.add('hidden');
+            document.getElementById('lobby-screen').classList.remove('hidden');
+            document.getElementById('display-room-id').innerText = roomId;
+            document.getElementById('lobby-mode-text').innerText = isTeamMode ? 'মোড: টিম করে (১ ও ৩ বনাম ২ ও ৪)' : 'মোড: টিম ছাড়া';
+
+            const listHtml = players.map((p, i) => `<div>${i + 1}. ${p.name} ${isTeamMode ? `(Team ${i % 2 === 0 ? 'A' : 'B'})` : ''}</div>`).join('');
+            document.getElementById('player-list').innerHTML = listHtml;
+
+            if (isHost && players.length < 4) {
+                document.getElementById('fill-bots-btn').classList.remove('hidden');
+            }
+        }
+
+        socket.on('gameState', (state) => {
+            currentRoomId = state.roomId;
+            document.getElementById('menu-screen').classList.add('hidden');
+            document.getElementById('lobby-screen').classList.add('hidden');
+            document.getElementById('game-screen').classList.remove('hidden');
+
+            document.getElementById('game-room-id').innerText = state.roomId;
+            document.getElementById('round-num').innerText = `${state.round}/4`;
+            document.getElementById('status-msg').innerText = state.message;
+
+            // টেবিল আপডেট
+            const tableEl = document.getElementById('table-area');
+            tableEl.innerHTML = '';
+
+            state.players.forEach(p => {
+                const played = state.table.find(t => t.seat === p.seat);
+                let cardHtml = `<div class="played-card card-empty">-</div>`;
+
+                if (played) {
+                    if (played.card === 'HIDDEN') {
+                        cardHtml = `<div class="played-card card-hidden">?</div>`;
+                    } else {
+                        cardHtml = `<div class="played-card card-open">${played.card}</div>`;
+                    }
+                }
+
+                const teamTag = state.isTeamMode ? `<span class="team-badge">Team ${p.seat % 2 === 0 ? 'A' : 'B'}</span>` : '';
+                const isTurn = (state.turn === p.seat && !state.gameOver) ? 'active-turn' : '';
+
+                tableEl.innerHTML += `
+                    <div class="seat-box ${isTurn}">
+                        <div style="font-size:0.85rem;"><b>${p.name}</b> ${teamTag}</div>
+                        <div style="font-size:0.75rem; color:#aaa;">হাত জয়: ${p.tricks}</div>
+                        ${cardHtml}
+                    </div>
+                `;
+            });
+
+            // নিজের হাতের তাস রেন্ডার
+            const handEl = document.getElementById('my-hand');
+            handEl.innerHTML = '';
+            state.myHand.forEach(card => {
+                const div = document.createElement('div');
+                div.className = 'hand-card';
+                div.innerText = card;
+                div.onclick = () => {
+                    if (state.turn !== state.mySeat) return alert('এখন আপনার চাল নয়!');
+                    socket.emit('playCard', { roomId: state.roomId, card });
+                };
+                handEl.appendChild(div);
+            });
+
+            if (state.gameOver) {
+                document.getElementById('restart-btn').classList.remove('hidden');
+            } else {
+                document.getElementById('restart-btn').classList.add('hidden');
+            }
+        });
+    </script>
+</body>
+</html>
